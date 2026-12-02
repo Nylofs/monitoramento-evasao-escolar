@@ -44,6 +44,10 @@ from app.routes.alerta_routes import (
     router as alerta_router
 )
 
+from app.routes.triagem_routes import (
+    router as triagem_router
+)
+
 from app.routes.dashboard_routes import (
     router as dashboard_router
 )
@@ -119,5 +123,7 @@ app.include_router(intervencao_router)
 app.include_router(indicador_router)
 
 app.include_router(alerta_router)
+
+app.include_router(triagem_router)
 
 app.include_router(dashboard_router)
