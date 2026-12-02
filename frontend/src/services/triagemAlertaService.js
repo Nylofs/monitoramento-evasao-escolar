@@ -1,127 +1,64 @@
 import { apiRequest, ApiError } from "./apiClient";
 
-// ============================================
-// ETAPA 15 - PARTE 31
-// SERVICE DE TRIAGEM DE ALERTAS
-//
-// CORREÇÃO:
-// O backend consulta alertas por aluno.
-// Não existe GET geral /api/alertas.
-// ============================================
+// Contrato real do backend: GET /api/alertas/triagem.
+// Alertas são classificações calculadas, não registros persistidos.
+const ROTA_TRIAGEM = "/api/alertas/triagem";
 
-// ============================================
-// ROTAS EXISTENTES
-// ============================================
-
-const ROTA_ALUNOS = "/api/alunos";
-
-const ROTA_ALERTAS_POR_ALUNO = "/api/alertas/alunos";
-
-// ============================================
-// VALIDAR AUTENTICAÇÃO
-// ============================================
-
-function validarToken(token) {
-    if (!token) {
-        throw new ApiError("É necessário estar autenticado.", 401);
-    }
-}
-
-// ============================================
-// VALIDAR ID DO ALUNO
-// ============================================
-
-function validarAlunoId(alunoId) {
-    if (alunoId === "" || alunoId === null || alunoId === undefined) {
-        throw new Error("Selecione um aluno.");
-    }
-
-    const id = Number(alunoId);
-
+function validarId(valor, campo) {
+    if (valor === "" || valor === null || valor === undefined) return undefined;
+    const id = Number(valor);
     if (!Number.isSafeInteger(id) || id <= 0) {
-        throw new Error("O identificador do aluno é inválido.");
+        throw new Error("Informe um identificador válido para " + campo + ".");
     }
-
     return id;
 }
 
-// ============================================
-// NORMALIZAR LISTAGEM
-// ============================================
-
-function extrairLista(resposta) {
-    if (Array.isArray(resposta)) {
-        return resposta;
+export async function consultarTriagemAlertas({
+    token,
+    escolaId = "",
+    turmaId = "",
+    dataInicio = "",
+    dataFim = "",
+    limite = 30,
+    deslocamento = 0,
+    signal,
+}) {
+    if (!token) {
+        throw new ApiError("É necessário estar autenticado.", 401);
+    }
+    if (dataInicio && dataFim && dataInicio > dataFim) {
+        throw new Error("A data inicial não pode ser posterior à data final.");
+    }
+    if (!Number.isInteger(limite) || limite < 1 || limite > 100) {
+        throw new Error("O limite de resultados deve estar entre 1 e 100.");
+    }
+    if (!Number.isInteger(deslocamento) || deslocamento < 0) {
+        throw new Error("O deslocamento da página é inválido.");
     }
 
-    if (Array.isArray(resposta?.items)) {
-        return resposta.items;
-    }
-
-    if (Array.isArray(resposta?.resultados)) {
-        return resposta.resultados;
-    }
-
-    if (Array.isArray(resposta?.data)) {
-        return resposta.data;
-    }
-
-    throw new Error(
-        "A API retornou um formato inesperado " + "para a listagem de alunos.",
-    );
-}
-
-// ============================================
-// GET - LISTAR ALUNOS
-//
-// Retorna os estudantes disponíveis
-// para o usuário autenticado.
-// ============================================
-
-export async function listarAlunosParaTriagem({ token, signal }) {
-    validarToken(token);
-
-    const resposta = await apiRequest(ROTA_ALUNOS, {
+    const resposta = await apiRequest(ROTA_TRIAGEM, {
         method: "GET",
         token,
         signal,
+        params: {
+            escola_id: validarId(escolaId, "escola"),
+            turma_id: validarId(turmaId, "turma"),
+            data_inicio: dataInicio,
+            data_fim: dataFim,
+            limite,
+            deslocamento,
+        },
     });
 
-    const alunos = extrairLista(resposta);
+    if (
+        !resposta ||
+        !Array.isArray(resposta.itens) ||
+        !Number.isInteger(resposta.total_alunos)
+    ) {
+        throw new ApiError(
+            "Formato inesperado do resumo de triagem. Confira o backend."
+        );
+    }
 
-    // Verifica a identificação necessária
-    // para a consulta individual de alertas.
-
-    return alunos.map((aluno, indice) => {
-        if (!aluno || typeof aluno !== "object" || Array.isArray(aluno)) {
-            throw new Error(`Aluno inválido na posição ${indice + 1}.`);
-        }
-
-        validarAlunoId(aluno.id);
-
-        return aluno;
-    });
-}
-
-// ============================================
-// GET - CONSULTAR ALERTAS DE UM ALUNO
-//
-// Endpoint real do backend:
-//
-// GET /api/alertas/alunos/{aluno_id}
-//
-// Não presumimos formato de resposta:
-// o painel apresenta o que o FastAPI retornar.
-// ============================================
-
-export async function consultarAlertasDoAluno({ alunoId, token, signal }) {
-    validarToken(token);
-
-    const id = validarAlunoId(alunoId);
-
-    return apiRequest(`${ROTA_ALERTAS_POR_ALUNO}/${id}`, {
-        method: "GET",
-        token,
-        signal,
-    });
+    return resposta;
 }
